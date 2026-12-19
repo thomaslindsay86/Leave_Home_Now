@@ -5,7 +5,24 @@ import time
 from config import EPAPER_HEIGHT, EPAPER_WIDTH, MAX_BUSES_TO_DISPLAY, PICO_PREVIEW_PATH
 from core.compat import IS_MICROPYTHON, collect_garbage, log_info, log_warning
 from core.models import ArrivalBoard
-from views.base import DisplayView, FormattedRow, format_arrival_row
+from views.base import (
+    COL_CWB_CENTER_X,
+    COL_DATA_CENTER_X,
+    COL_PP3_CENTER_X,
+    COL_ROUTE_X,
+    COL_STOP_X,
+    EPAPER_COL_HEADER_Y,
+    EPAPER_FOOTER_LINE_Y,
+    EPAPER_FOOTER_Y,
+    EPAPER_HEADER_H,
+    EPAPER_HEADER_LINE_Y,
+    EPAPER_ROW_HEIGHT,
+    EPAPER_ROW_TOP,
+    DisplayView,
+    FormattedRow,
+    format_arrival_row,
+    format_epaper_footer,
+)
 from views.bitmap_font import draw_text, text_height, text_width
 
 BLACK = 0
@@ -125,10 +142,13 @@ class PicoEPaperView(DisplayView):
         self._preview_path = str(preview_path)
         self._once = once
         self._driver = driver
+        # Allocate one reusable 48 KB buffer to avoid heap fragmentation on Pico 2.
+        self._canvas = MonoCanvas(width, height)
+        self._preview_window = None
 
     def render_buffer(self, board: ArrivalBoard) -> bytearray:
-        """Render the ArrivalBoard into a 48,000-byte 1-bit MONO_HLSB buffer."""
-        canvas = MonoCanvas(self._width, self._height)
+        """Render the ArrivalBoard into the reusable 48,000-byte MONO_HLSB buffer."""
+        canvas = self._canvas
         canvas.fill(WHITE)
 
         self._draw_header(canvas, board)
@@ -145,29 +165,30 @@ class PicoEPaperView(DisplayView):
                 3,
             )
         else:
-            row_top = 88
-            row_height = 60
             for idx, row in enumerate(rows):
-                self._draw_row(canvas, row_top + idx * row_height, row_height, row)
+                self._draw_row(
+                    canvas, EPAPER_ROW_TOP + idx * EPAPER_ROW_HEIGHT, EPAPER_ROW_HEIGHT, row
+                )
 
         self._draw_footer(canvas, board)
         return canvas.buffer
 
     def _draw_header(self, canvas: MonoCanvas, board: ArrivalBoard) -> None:
-        canvas.fill_rect(0, 0, self._width, 54, BLACK)
-        _draw_left_text(canvas, 16, 27, "HK ISLAND BUSES", WHITE, 3)
+        canvas.fill_rect(0, 0, self._width, EPAPER_HEADER_H, BLACK)
+        mid_y = EPAPER_HEADER_H // 2
+        _draw_left_text(canvas, COL_ROUTE_X, mid_y, "HK ISLAND BUSES", WHITE, 3)
         clock_text = "%s HKT" % board.generated_at.format_hm()
         clock_w = text_width(clock_text, 3)
-        _draw_left_text(canvas, self._width - clock_w - 16, 27, clock_text, WHITE, 3)
+        _draw_left_text(canvas, self._width - clock_w - COL_ROUTE_X, mid_y, clock_text, WHITE, 3)
 
     def _draw_column_headers(self, canvas: MonoCanvas) -> None:
-        _draw_left_text(canvas, 16, 70, "ROUTE", BLACK, 2)
-        _draw_left_text(canvas, 132, 70, "BOARDING", BLACK, 2)
-        _draw_left_text(canvas, 336, 70, "DEPARTS", BLACK, 2)
-        _draw_centered_text(canvas, 515, 70, "CWB", BLACK, 2)
-        _draw_centered_text(canvas, 625, 70, "PP3", BLACK, 2)
-        _draw_centered_text(canvas, 740, 70, "DATA", BLACK, 2)
-        canvas.hline(0, 86, self._width, BLACK, thickness=2)
+        _draw_left_text(canvas, COL_ROUTE_X, EPAPER_COL_HEADER_Y, "ROUTE", BLACK, 2)
+        _draw_left_text(canvas, COL_STOP_X, EPAPER_COL_HEADER_Y, "BOARDING", BLACK, 2)
+        _draw_left_text(canvas, 336, EPAPER_COL_HEADER_Y, "DEPARTS", BLACK, 2)
+        _draw_centered_text(canvas, COL_CWB_CENTER_X, EPAPER_COL_HEADER_Y, "CWB", BLACK, 2)
+        _draw_centered_text(canvas, COL_PP3_CENTER_X, EPAPER_COL_HEADER_Y, "PP3", BLACK, 2)
+        _draw_centered_text(canvas, COL_DATA_CENTER_X, EPAPER_COL_HEADER_Y, "DATA", BLACK, 2)
+        canvas.hline(0, EPAPER_HEADER_LINE_Y, self._width, BLACK, thickness=2)
 
     def _draw_row(
         self,
@@ -183,31 +204,34 @@ class PicoEPaperView(DisplayView):
         _draw_centered_text(canvas, 65, y_top + 43, row.operator, WHITE, 1)
 
         _draw_left_text(
-            canvas, 132, center_y, _compact_stop_label(row.stop_label), BLACK, 2
+            canvas, COL_STOP_X, center_y, _compact_stop_label(row.stop_label), BLACK, 2
         )
 
         _draw_left_text(canvas, 336, y_top + 22, row.countdown, BLACK, 3)
         _draw_left_text(canvas, 336, y_top + 45, "Dep %s" % row.departure_clock, BLACK, 1)
 
-        _draw_centered_text(canvas, 515, center_y, row.cwb_clock, BLACK, 3)
-        _draw_centered_text(canvas, 625, center_y, row.pp3_clock, BLACK, 3)
+        _draw_centered_text(canvas, COL_CWB_CENTER_X, center_y, row.cwb_clock, BLACK, 3)
+        _draw_centered_text(canvas, COL_PP3_CENTER_X, center_y, row.pp3_clock, BLACK, 3)
 
         if row.is_live:
             canvas.fill_rect(698, y_top + 13, 84, height - 26, BLACK)
-            _draw_centered_text(canvas, 740, center_y, "LIVE", WHITE, 2)
+            _draw_centered_text(canvas, COL_DATA_CENTER_X, center_y, "LIVE", WHITE, 2)
         else:
             canvas.rect(698, y_top + 13, 84, height - 26, BLACK, thickness=2)
-            _draw_centered_text(canvas, 740, center_y, "EST", BLACK, 2)
+            _draw_centered_text(canvas, COL_DATA_CENTER_X, center_y, "EST", BLACK, 2)
 
         canvas.hline(12, y_top + height - 1, self._width - 24, BLACK, thickness=1)
 
     def _draw_footer(self, canvas: MonoCanvas, board: ArrivalBoard) -> None:
-        canvas.hline(0, 449, self._width, BLACK, thickness=2)
-        if board.warnings:
-            footer_text = ("Notice: %s" % board.warnings[0])[:62]
-        else:
-            footer_text = "Updated %s | LIVE=GPS  EST=Estimated" % board.generated_at.format_hm()
-        _draw_left_text(canvas, 16, 464, footer_text, BLACK, 2)
+        canvas.hline(0, EPAPER_FOOTER_LINE_Y, self._width, BLACK, thickness=2)
+        _draw_left_text(
+            canvas,
+            COL_ROUTE_X,
+            EPAPER_FOOTER_Y,
+            format_epaper_footer(board, max_len=62),
+            BLACK,
+            2,
+        )
 
     def render(self, board: ArrivalBoard) -> None:
         """Push the 800x480 buffer to Pico 2 SPI hardware or desktop preview PNG."""
@@ -236,39 +260,38 @@ class PicoEPaperView(DisplayView):
         image = Image.frombytes("1", (self._width, self._height), bytes(buffer))
         image.save(self._preview_path)
         log_info(_LOG_NAME, "Saved Pico e-Paper preview to %s" % self._preview_path)
-        if self._show_window:
-            self._show_preview_window(image)
-
-    def _show_preview_window(self, image) -> None:
-        import tkinter as tk
-        from PIL import ImageTk
-
-        try:
-            root = tk.Tk()
-        except tk.TclError as exc:
-            log_warning(_LOG_NAME, "Preview window unavailable (%s); PNG saved." % exc)
-            return
-
-        root.title("Leave Home Now - Pico 2 e-Paper Preview (800x480 B&W)")
-        root.geometry("%dx%d" % (self._width, self._height))
-        root.resizable(False, False)
-        root.bind("<Escape>", lambda _e: root.destroy())
-
-        photo = ImageTk.PhotoImage(image.convert("RGB"))
-        label = tk.Label(root, image=photo, borderwidth=0, highlightthickness=0)
-        label.pack()
-        # Keep a reference to avoid garbage collection before mainloop paints.
-        label._photo_ref = photo
-        root.mainloop()
+        if self._preview_window is not None:
+            self._preview_window.update(image)
 
     def run(self, fetch_board, refresh_seconds: int) -> None:
-        """Poll APIs and refresh the Pico e-Paper display at refresh_seconds intervals."""
+        """Poll APIs and refresh the Pico e-Paper display or desktop preview window."""
+        if not IS_MICROPYTHON and self._show_window:
+            from views.tk_helpers import TkImagePreviewWindow
+
+            self._preview_window = TkImagePreviewWindow(
+                self._width,
+                self._height,
+                "Leave Home Now - Pico 2 e-Paper Preview (800x480 B&W)",
+            )
+            if self._preview_window.run(fetch_board, self.render, refresh_seconds, self._once):
+                return
+            self._preview_window = None
+            self.render(fetch_board())
+            return
+
         try:
             while True:
-                board = fetch_board()
-                self.render(board)
-                if self._once or (not IS_MICROPYTHON and self._show_window):
+                self.render(fetch_board())
+                if self._once:
                     break
                 time.sleep(refresh_seconds)
         except KeyboardInterrupt:
             log_info(_LOG_NAME, "Stopping Pico e-Paper display loop.")
+
+    def close(self) -> None:
+        """Release preview window or hardware SPI resources."""
+        if self._preview_window is not None:
+            self._preview_window.close()
+            self._preview_window = None
+        if self._driver is not None and hasattr(self._driver, "close"):
+            self._driver.close()

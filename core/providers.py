@@ -288,6 +288,32 @@ class GMBProvider(BusProvider):
         return arrivals
 
 
+def _build_arrival(
+    route_cfg: RouteConfig,
+    operator: str,
+    departure_time: Timestamp,
+    now: Timestamp,
+    rmk_en: str,
+    rmk_tc: str,
+):
+    """Build a normalized BusArrival if the departure has not already passed."""
+    minutes_until = compute_minutes_until(departure_time, now)
+    if minutes_until < 0:
+        return None
+    clean_en = rmk_en.strip()
+    clean_tc = rmk_tc.strip()
+    return BusArrival(
+        route=route_cfg.route,
+        operator=operator,
+        stop_label=route_cfg.stop_label,
+        departure_time=departure_time,
+        minutes_until=minutes_until,
+        is_live=not is_scheduled_remark(clean_en, clean_tc),
+        remark=clean_en,
+        destination_etas=build_destination_etas(departure_time, route_cfg),
+    )
+
+
 def _parse_kmb_or_ctb_etas(
     entries,
     resolved: ResolvedStop,
@@ -307,23 +333,16 @@ def _parse_kmb_or_ctb_etas(
         departure_time = parse_hk_timestamp(entry.get("eta"))
         if departure_time is None:
             continue
-        minutes_until = compute_minutes_until(departure_time, now)
-        if minutes_until < 0:
-            continue
-        rmk_en = str(entry.get("rmk_en") or "").strip()
-        rmk_tc = str(entry.get("rmk_tc") or "").strip()
-        arrivals.append(
-            BusArrival(
-                route=route_cfg.route,
-                operator=operator,
-                stop_label=route_cfg.stop_label,
-                departure_time=departure_time,
-                minutes_until=minutes_until,
-                is_live=not is_scheduled_remark(rmk_en, rmk_tc),
-                remark=rmk_en,
-                destination_etas=build_destination_etas(departure_time, route_cfg),
-            )
+        arrival = _build_arrival(
+            route_cfg,
+            operator,
+            departure_time,
+            now,
+            str(entry.get("rmk_en") or ""),
+            str(entry.get("rmk_tc") or ""),
         )
+        if arrival is not None:
+            arrivals.append(arrival)
     return arrivals
 
 
@@ -341,18 +360,11 @@ def _build_gmb_arrival(
         departure_time = now.add_minutes(int(entry["diff"]))
     if departure_time is None:
         return None
-    minutes_until = compute_minutes_until(departure_time, now)
-    if minutes_until < 0:
-        return None
-    rmk_en = str(entry.get("remarks_en") or "").strip()
-    rmk_tc = str(entry.get("remarks_tc") or "").strip()
-    return BusArrival(
-        route=route_cfg.route,
-        operator=operator,
-        stop_label=route_cfg.stop_label,
-        departure_time=departure_time,
-        minutes_until=minutes_until,
-        is_live=not is_scheduled_remark(rmk_en, rmk_tc),
-        remark=rmk_en,
-        destination_etas=build_destination_etas(departure_time, route_cfg),
+    return _build_arrival(
+        route_cfg,
+        operator,
+        departure_time,
+        now,
+        str(entry.get("remarks_en") or ""),
+        str(entry.get("remarks_tc") or ""),
     )

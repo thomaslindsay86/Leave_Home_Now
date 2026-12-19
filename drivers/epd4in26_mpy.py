@@ -99,7 +99,7 @@ class EPD4in26:
         self.send_command(0x11)  # Data entry mode (X increment, Y increment)
         self.send_data(0x03)
 
-        # RAM X window: 0..99 (800 / 8 = 100 bytes)
+        # RAM X window: 0..799 (0x031F)
         self.send_command(0x44)
         self.send_data(bytes([0x00, 0x00, 0x1F, 0x03]))
 
@@ -117,11 +117,12 @@ class EPD4in26:
     def display(self, buffer) -> None:
         """Write an 800x480 1-bit framebuffer (48,000 bytes) and trigger refresh."""
         self.send_command(0x24)  # Write B/W RAM
-        total = len(buffer)
+        view = memoryview(buffer)
+        total = len(view)
         offset = 0
         while offset < total:
             end = min(offset + _RAM_CHUNK_SIZE, total)
-            self.send_data(buffer[offset:end])
+            self.send_data(view[offset:end])
             offset = end
 
         self.send_command(0x22)  # Display update control 2 (full refresh)
@@ -134,3 +135,8 @@ class EPD4in26:
         self.send_command(0x10)
         self.send_data(0x01)
         time.sleep(0.1)
+
+    def close(self) -> None:
+        """Release the SPI bus if supported by the active hardware driver."""
+        if hasattr(self._spi, "deinit"):
+            self._spi.deinit()

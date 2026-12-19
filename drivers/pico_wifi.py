@@ -62,6 +62,6 @@ def sync_ntp_clock() -> bool:
         ntptime.settime()
         log_info(_LOG_NAME, "NTP clock synchronized.")
         return True
-    except Exception as exc:
+    except (ImportError, OSError) as exc:
         log_warning(_LOG_NAME, "NTP sync failed: %s" % exc)
         return False

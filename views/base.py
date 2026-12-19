@@ -2,6 +2,28 @@
 
 from config import DESTINATION_CWB, DESTINATION_PP3
 
+# Shared 800x480 e-Paper layout coordinates used by both Pi and Pico views.
+EPAPER_HEADER_H = 54
+EPAPER_COL_HEADER_Y = 70
+EPAPER_HEADER_LINE_Y = 86
+EPAPER_ROW_TOP = 88
+EPAPER_ROW_HEIGHT = 60
+EPAPER_FOOTER_LINE_Y = 449
+EPAPER_FOOTER_Y = 464
+
+COL_ROUTE_X = 16
+COL_STOP_X = 132
+COL_CWB_CENTER_X = 515
+COL_PP3_CENTER_X = 625
+COL_DATA_CENTER_X = 740
+
+
+def format_epaper_footer(board, max_len: int = 74) -> str:
+    """Return footer status text for 800x480 monochrome e-Paper displays."""
+    if board.warnings:
+        return ("Notice: %s" % board.warnings[0])[:max_len]
+    return "Updated %s | LIVE=GPS  EST=Scheduled / Estimate" % board.generated_at.format_hm()
+
 
 def format_countdown(minutes: int) -> str:
     """Format minutes until departure for large distance-readable displays."""

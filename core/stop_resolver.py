@@ -39,68 +39,65 @@ class StopResolver:
         """Resolve all configured (route, operator) pairs, returning items and warnings."""
         resolved_pairs = []
         warnings = []
-        kmb_stop_map = None
-        cache_dirty = False
+        state = {"kmb_stop_map": None, "dirty": False}
 
         for route_cfg in routes:
             for operator in route_cfg.operators:
                 key = _cache_key(operator, route_cfg.route, route_cfg.stop_keyword)
-                cached = self._cache.get(key)
-                if cached is not None:
-                    resolved_pairs.append((route_cfg, cached))
+                stop = self._cache.get(key)
+                if stop is None:
+                    stop = self._defaults.get(key)
+                    if stop is not None:
+                        self._cache[key] = stop
+                if stop is not None:
+                    resolved_pairs.append((route_cfg, stop))
                     continue
 
-                default_stop = self._defaults.get(key)
-                if default_stop is not None:
-                    self._cache[key] = default_stop
-                    resolved_pairs.append((route_cfg, default_stop))
-                    continue
+                resolved, warning = self._resolve_via_provider(route_cfg, operator, state)
+                if warning:
+                    warnings.append(warning)
+                if resolved is not None:
+                    self._cache[key] = resolved
+                    resolved_pairs.append((route_cfg, resolved))
+                    state["dirty"] = True
 
-                provider = self._providers.get(operator)
-                if provider is None:
-                    warnings.append("No provider registered for %s." % operator)
-                    continue
-
-                if IS_MICROPYTHON and isinstance(provider, KMBProvider):
-                    warnings.append(
-                        "KMB %s stop not in DEFAULT_RESOLVED_STOPS (skipped on Pico)."
-                        % route_cfg.route
-                    )
-                    continue
-
-                try:
-                    if isinstance(provider, KMBProvider):
-                        if kmb_stop_map is None:
-                            kmb_stop_map = provider.fetch_stop_name_map()
-                        resolved = provider.resolve_stop(route_cfg, kmb_stop_map)
-                    else:
-                        resolved = provider.resolve_stop(route_cfg)
-                except ApiError as exc:
-                    log_warning(
-                        _LOG_NAME,
-                        "Stop resolution failed for %s %s: %s"
-                        % (operator, route_cfg.route, exc),
-                    )
-                    warnings.append(
-                        "%s %s stop lookup failed." % (operator, route_cfg.route)
-                    )
-                    continue
-
-                if resolved is None:
-                    warnings.append(
-                        "%s %s stop '%s' not found."
-                        % (operator, route_cfg.route, route_cfg.stop_label)
-                    )
-                    continue
-
-                self._cache[key] = resolved
-                resolved_pairs.append((route_cfg, resolved))
-                cache_dirty = True
-
-        if cache_dirty:
+        if state["dirty"]:
             self._save_cache()
 
         return resolved_pairs, warnings
+
+    def _resolve_via_provider(self, route_cfg, operator: str, state: dict) -> tuple:
+        """Look up a single uncached stop via its operator provider."""
+        provider = self._providers.get(operator)
+        if provider is None:
+            return None, "No provider registered for %s." % operator
+
+        if IS_MICROPYTHON and isinstance(provider, KMBProvider):
+            return None, (
+                "KMB %s stop not in DEFAULT_RESOLVED_STOPS (skipped on Pico)."
+                % route_cfg.route
+            )
+
+        try:
+            if isinstance(provider, KMBProvider):
+                if state["kmb_stop_map"] is None:
+                    state["kmb_stop_map"] = provider.fetch_stop_name_map()
+                resolved = provider.resolve_stop(route_cfg, state["kmb_stop_map"])
+            else:
+                resolved = provider.resolve_stop(route_cfg)
+        except ApiError as exc:
+            log_warning(
+                _LOG_NAME,
+                "Stop resolution failed for %s %s: %s" % (operator, route_cfg.route, exc),
+            )
+            return None, "%s %s stop lookup failed." % (operator, route_cfg.route)
+
+        if resolved is None:
+            return None, (
+                "%s %s stop '%s' not found."
+                % (operator, route_cfg.route, route_cfg.stop_label)
+            )
+        return resolved, ""
 
     def _load_cache(self) -> dict:
         if not file_exists(self._cache_path):

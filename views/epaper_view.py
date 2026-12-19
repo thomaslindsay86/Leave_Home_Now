@@ -2,12 +2,10 @@
 
 import logging
 from pathlib import Path
-import threading
 import time
-import tkinter as tk
-from typing import Callable
+from typing import Any, Callable
 
-from PIL import Image, ImageDraw, ImageFont, ImageTk
+from PIL import Image, ImageDraw, ImageFont
 
 from config import (
     EPAPER_HEIGHT,
@@ -16,7 +14,25 @@ from config import (
     MAX_BUSES_TO_DISPLAY,
 )
 from core.models import ArrivalBoard
-from views.base import DisplayView, FormattedRow, format_arrival_row
+from views.base import (
+    COL_CWB_CENTER_X,
+    COL_DATA_CENTER_X,
+    COL_PP3_CENTER_X,
+    COL_ROUTE_X,
+    COL_STOP_X,
+    EPAPER_COL_HEADER_Y,
+    EPAPER_FOOTER_LINE_Y,
+    EPAPER_FOOTER_Y,
+    EPAPER_HEADER_H,
+    EPAPER_HEADER_LINE_Y,
+    EPAPER_ROW_HEIGHT,
+    EPAPER_ROW_TOP,
+    DisplayView,
+    FormattedRow,
+    format_arrival_row,
+    format_epaper_footer,
+)
+from views.tk_helpers import TkImagePreviewWindow
 
 logger = logging.getLogger(__name__)
 
@@ -109,11 +125,9 @@ class EPaperView(DisplayView):
         self._font_time = _load_font(24, bold=True)
         self._font_sub = _load_font(14, bold=False)
         self._font_badge = _load_font(15, bold=True)
-        self._root: tk.Tk | None = None
-        self._image_label: tk.Label | None = None
-        self._photo: ImageTk.PhotoImage | None = None
-        self._fetch_in_flight = False
-        self._closed = False
+        self._epd: Any = None
+        self._epd_config: Any = None
+        self._preview_window: TkImagePreviewWindow | None = None
 
     def render_image(self, board: ArrivalBoard) -> Image.Image:
         """Render the ArrivalBoard into an 800x480 1-bit ('1') Pillow image."""
@@ -134,23 +148,24 @@ class EPaperView(DisplayView):
                 BLACK,
             )
         else:
-            row_top = 88
-            row_height = 60
             for idx, row in enumerate(rows):
-                self._draw_row(draw, row_top + idx * row_height, row_height, row)
+                self._draw_row(
+                    draw, EPAPER_ROW_TOP + idx * EPAPER_ROW_HEIGHT, EPAPER_ROW_HEIGHT, row
+                )
 
         self._draw_footer(draw, board)
         return image
 
     def _draw_header(self, draw: ImageDraw.ImageDraw, board: ArrivalBoard) -> None:
-        draw.rectangle((0, 0, self._width, 54), fill=BLACK)
-        _draw_left_text(draw, 16, 27, "HK ISLAND BUSES", self._font_header, WHITE)
+        draw.rectangle((0, 0, self._width, EPAPER_HEADER_H), fill=BLACK)
+        mid_y = EPAPER_HEADER_H // 2
+        _draw_left_text(draw, COL_ROUTE_X, mid_y, "HK ISLAND BUSES", self._font_header, WHITE)
         clock_text = f"{board.generated_at.format_hm()} HKT"
         left, _, right, _ = draw.textbbox((0, 0), clock_text, font=self._font_header)
         _draw_left_text(
             draw,
-            self._width - (right - left) - 16,
-            27,
+            self._width - (right - left) - COL_ROUTE_X,
+            mid_y,
             clock_text,
             self._font_header,
             WHITE,
@@ -158,19 +173,19 @@ class EPaperView(DisplayView):
 
     def _draw_column_headers(self, draw: ImageDraw.ImageDraw) -> None:
         headers = (
-            (16, "ROUTE", False),
-            (132, "BOARDING", False),
+            (COL_ROUTE_X, "ROUTE", False),
+            (COL_STOP_X, "BOARDING", False),
             (325, "DEPARTS", False),
-            (515, "CWB", True),
-            (625, "PP3", True),
-            (738, "DATA", True),
+            (COL_CWB_CENTER_X, "CWB", True),
+            (COL_PP3_CENTER_X, "PP3", True),
+            (COL_DATA_CENTER_X, "DATA", True),
         )
         for x_pos, title, centered in headers:
             if centered:
-                _draw_centered_text(draw, x_pos, 71, title, self._font_col, BLACK)
+                _draw_centered_text(draw, x_pos, EPAPER_COL_HEADER_Y, title, self._font_col, BLACK)
             else:
-                _draw_left_text(draw, x_pos, 71, title, self._font_col, BLACK)
-        draw.line((0, 86, self._width, 86), fill=BLACK, width=2)
+                _draw_left_text(draw, x_pos, EPAPER_COL_HEADER_Y, title, self._font_col, BLACK)
+        draw.line((0, EPAPER_HEADER_LINE_Y, self._width, EPAPER_HEADER_LINE_Y), fill=BLACK, width=2)
 
     def _draw_row(
         self,
@@ -185,28 +200,20 @@ class EPaperView(DisplayView):
         _draw_centered_text(draw, 65, y_top + 22, row.route, self._font_route, WHITE)
         _draw_centered_text(draw, 65, y_top + 44, row.operator, self._font_sub, WHITE)
 
-        _draw_left_text(draw, 132, center_y, row.stop_label, self._font_stop, BLACK)
-
+        _draw_left_text(draw, COL_STOP_X, center_y, row.stop_label, self._font_stop, BLACK)
         _draw_left_text(draw, 325, y_top + 22, row.countdown, self._font_time, BLACK)
-        _draw_left_text(
-            draw,
-            325,
-            y_top + 45,
-            f"Dep {row.departure_clock}",
-            self._font_sub,
-            BLACK,
-        )
+        _draw_left_text(draw, 325, y_top + 45, f"Dep {row.departure_clock}", self._font_sub, BLACK)
 
-        _draw_centered_text(draw, 515, center_y, row.cwb_clock, self._font_time, BLACK)
-        _draw_centered_text(draw, 625, center_y, row.pp3_clock, self._font_time, BLACK)
+        _draw_centered_text(draw, COL_CWB_CENTER_X, center_y, row.cwb_clock, self._font_time, BLACK)
+        _draw_centered_text(draw, COL_PP3_CENTER_X, center_y, row.pp3_clock, self._font_time, BLACK)
 
         badge_box = (698, y_top + 13, 782, y_top + height - 13)
         if row.is_live:
             draw.rectangle(badge_box, fill=BLACK)
-            _draw_centered_text(draw, 740, center_y, "LIVE", self._font_badge, WHITE)
+            _draw_centered_text(draw, COL_DATA_CENTER_X, center_y, "LIVE", self._font_badge, WHITE)
         else:
             draw.rectangle(badge_box, outline=BLACK, width=2, fill=WHITE)
-            _draw_centered_text(draw, 740, center_y, "EST", self._font_badge, BLACK)
+            _draw_centered_text(draw, COL_DATA_CENTER_X, center_y, "EST", self._font_badge, BLACK)
 
         draw.line(
             (12, y_top + height - 1, self._width - 12, y_top + height - 1),
@@ -215,47 +222,41 @@ class EPaperView(DisplayView):
         )
 
     def _draw_footer(self, draw: ImageDraw.ImageDraw, board: ArrivalBoard) -> None:
-        draw.line((0, 449, self._width, 449), fill=BLACK, width=2)
-        if board.warnings:
-            footer_text = f"Notice: {board.warnings[0]}"[:74]
-        else:
-            updated = board.generated_at.format_hm()
-            footer_text = f"Updated {updated}  |  LIVE = GPS   EST = Scheduled / Estimate"
-        _draw_left_text(draw, 16, 464, footer_text, self._font_sub, BLACK)
+        draw.line((0, EPAPER_FOOTER_LINE_Y, self._width, EPAPER_FOOTER_LINE_Y), fill=BLACK, width=2)
+        _draw_left_text(
+            draw, COL_ROUTE_X, EPAPER_FOOTER_Y, format_epaper_footer(board), self._font_sub, BLACK
+        )
 
     def render(self, board: ArrivalBoard) -> None:
         """Render image and send to Waveshare 4.26\" e-Paper HAT or preview output."""
         image = self.render_image(board)
-        if self._preview_only:
+        if self._preview_only or not self._ensure_epd():
             self._save_preview(image)
-            self._update_preview_window(image)
+            if self._preview_window is not None:
+                self._preview_window.update(image)
             return
 
+        self._epd.init()
+        self._epd.display(self._epd.getbuffer(image))
+        self._epd.sleep()
+
+    def _ensure_epd(self) -> bool:
+        """Lazily initialize and reuse one Waveshare EPD instance to avoid GPIO leaks."""
+        if self._epd is not None:
+            return True
         try:
-            from waveshare_epd import epd4in26  # type: ignore[import-not-found]
+            from waveshare_epd import epd4in26, epdconfig  # type: ignore[import-not-found]
         except ImportError:
-            logger.info(
-                "waveshare_epd driver not installed; falling back to preview PNG."
-            )
-            self._save_preview(image)
-            self._update_preview_window(image)
-            return
-
-        epd = epd4in26.EPD()
-        epd.init()
-        epd.display(epd.getbuffer(image))
-        epd.sleep()
+            logger.info("waveshare_epd driver not installed; falling back to preview PNG.")
+            return False
+        self._epd = epd4in26.EPD()
+        self._epd_config = epdconfig
+        return True
 
     def _save_preview(self, image: Image.Image) -> None:
         self._preview_path.parent.mkdir(parents=True, exist_ok=True)
         image.save(self._preview_path)
         logger.info("Saved e-Paper preview image to %s", self._preview_path)
-
-    def _update_preview_window(self, image: Image.Image) -> None:
-        if self._root is None or self._image_label is None:
-            return
-        self._photo = ImageTk.PhotoImage(image.convert("RGB"))
-        self._image_label.config(image=self._photo)
 
     def run(
         self,
@@ -264,87 +265,32 @@ class EPaperView(DisplayView):
     ) -> None:
         """Run either the on-screen 800x480 preview window or headless SPI refresh loop."""
         if self._preview_only and self._show_window:
-            self._run_preview_window(fetch_board, refresh_seconds)
+            self._preview_window = TkImagePreviewWindow(
+                self._width,
+                self._height,
+                'Leave Home Now — e-Paper 4.26" Preview (800x480 B&W)',
+            )
+            if self._preview_window.run(fetch_board, self.render, refresh_seconds, self._once):
+                return
+            self._preview_window = None
+            self.render(fetch_board())
             return
 
         try:
             while True:
-                board = fetch_board()
-                self.render(board)
+                self.render(fetch_board())
                 if self._once:
                     break
                 time.sleep(refresh_seconds)
         except KeyboardInterrupt:
             logger.info("Stopping e-Paper display loop.")
 
-    def _run_preview_window(
-        self,
-        fetch_board: Callable[[], ArrivalBoard],
-        refresh_seconds: int,
-    ) -> None:
-        try:
-            root = tk.Tk()
-        except tk.TclError as exc:
-            logger.warning("Preview window unavailable (%s); saving PNG only.", exc)
-            board = fetch_board()
-            self.render(board)
-            return
-
-        root.title('Leave Home Now — e-Paper 4.26" Preview (800x480 B&W)')
-        root.geometry(f"{self._width}x{self._height}")
-        root.resizable(False, False)
-        root.protocol("WM_DELETE_WINDOW", self.close)
-        root.bind("<Escape>", lambda _e: self.close())
-
-        label = tk.Label(root, borderwidth=0, highlightthickness=0)
-        label.pack(fill=tk.BOTH, expand=True)
-        self._root = root
-        self._image_label = label
-
-        if self._once:
-            self.render(fetch_board())
-            root.mainloop()
-            return
-
-        self._schedule_preview_refresh(fetch_board, refresh_seconds)
-        root.mainloop()
-
-    def _schedule_preview_refresh(
-        self,
-        fetch_board: Callable[[], ArrivalBoard],
-        refresh_seconds: int,
-    ) -> None:
-        if self._closed or self._root is None:
-            return
-        if not self._fetch_in_flight:
-            self._fetch_in_flight = True
-            worker = threading.Thread(
-                target=self._background_fetch,
-                args=(fetch_board,),
-                daemon=True,
-            )
-            worker.start()
-        self._root.after(
-            refresh_seconds * 1000,
-            lambda: self._schedule_preview_refresh(fetch_board, refresh_seconds),
-        )
-
-    def _background_fetch(self, fetch_board: Callable[[], ArrivalBoard]) -> None:
-        try:
-            board = fetch_board()
-        finally:
-            self._fetch_in_flight = False
-        if not self._closed and self._root is not None:
-            self._root.after(0, lambda: self.render(board))
-
     def close(self) -> None:
-        """Close the e-Paper preview window if open."""
-        self._closed = True
-        if self._root is not None:
-            try:
-                self._root.destroy()
-            except tk.TclError:
-                pass
-            self._root = None
-            self._image_label = None
-            self._photo = None
+        """Close the preview window and release Raspberry Pi GPIO/SPI resources."""
+        if self._preview_window is not None:
+            self._preview_window.close()
+            self._preview_window = None
+        if self._epd_config is not None:
+            self._epd_config.module_exit()
+            self._epd = None
+            self._epd_config = None

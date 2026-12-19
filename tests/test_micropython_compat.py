@@ -129,6 +129,18 @@ class TestMicroPythonCompat(unittest.TestCase):
 
         self.assertIsNone(Timestamp.parse_iso(""))
         self.assertIsNone(Timestamp.parse_iso("2026-99-99T00:00:00Z"))
+        self.assertIsNone(Timestamp.parse_iso("2026-02-31T10:00:00+08:00"))
+
+    def test_pico_epaper_reuses_single_framebuffer_across_renders(self) -> None:
+        from core.models import ArrivalBoard
+        from views.pico_epaper_view import PicoEPaperView
+
+        now = Timestamp.from_hk(2026, 12, 16, 20, 30, 0)
+        board = ArrivalBoard(generated_at=now, arrivals=())
+        view = PicoEPaperView(preview_only=True)
+        buf1 = view.render_buffer(board)
+        buf2 = view.render_buffer(board)
+        self.assertIs(buf1, buf2)
 
     def test_default_resolved_stops_cover_all_routes_without_http(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -194,7 +206,7 @@ class TestMicroPythonCompat(unittest.TestCase):
             r"(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$"
         )
         self.assertRegex(APP_VERSION, semver_pattern)
-        self.assertEqual(APP_VERSION, "0.1.0")
+        self.assertEqual(APP_VERSION, "0.1.1")
 
 
 if __name__ == "__main__":

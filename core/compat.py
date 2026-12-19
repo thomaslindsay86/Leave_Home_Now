@@ -147,6 +147,8 @@ class Timestamp:
             return None
 
         local_days = _days_from_civil(year, month, day)
+        if _civil_from_days(local_days) != (year, month, day):
+            return None
         wall_epoch = local_days * 86400 + hour * 3600 + minute * 60 + second
         return cls.from_unix_utc(wall_epoch - offset_seconds)
 
@@ -241,7 +243,10 @@ def file_exists(path: str) -> bool:
 
 def read_text(path: str) -> str:
     """Read UTF-8 text from a file path string."""
-    with open(path, "r") as handle:
+    if IS_MICROPYTHON:
+        with open(path, "r") as handle:
+            return handle.read()
+    with open(path, "r", encoding="utf-8") as handle:
         return handle.read()
 
 
@@ -255,7 +260,11 @@ def write_text(path: str, content: str) -> None:
                 os.mkdir(parent)
             except OSError:
                 pass
-    with open(path, "w") as handle:
+    if IS_MICROPYTHON:
+        with open(path, "w") as handle:
+            handle.write(content)
+        return
+    with open(path, "w", encoding="utf-8") as handle:
         handle.write(content)
 
 

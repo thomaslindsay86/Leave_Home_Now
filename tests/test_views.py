@@ -154,9 +154,10 @@ class TestViews(unittest.TestCase):
                 once=True,
                 preview_path=preview_path,
             )
-            with patch("views.epaper_view.tk.Tk", side_effect=tk.TclError("no display")):
+            with patch("views.tk_helpers.tk.Tk", side_effect=tk.TclError("no display")):
                 view.run(lambda: board, refresh_seconds=60)
             self.assertTrue(preview_path.exists())
+            view.close()
 
     def test_pico_epaper_buffer_size_pixels_and_preview_png(self) -> None:
         now = Timestamp.from_hk(2026, 12, 16, 20, 30, 0)
@@ -183,6 +184,22 @@ class TestViews(unittest.TestCase):
                 warnings=("Offline estimates active.",),
             )
             self.assertEqual(len(view.render_buffer(empty_board)), expected_bytes)
+
+    def test_pico_epaper_preview_window_falls_back_to_png_on_tcl_error(self) -> None:
+        now = Timestamp.from_hk(2026, 12, 16, 20, 30, 0)
+        board = _sample_board(now)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            preview_path = str(Path(tmp_dir) / "pico_fallback.png")
+            view = PicoEPaperView(
+                preview_only=True,
+                show_window=True,
+                once=True,
+                preview_path=preview_path,
+            )
+            with patch("views.tk_helpers.tk.Tk", side_effect=tk.TclError("no display")):
+                view.run(lambda: board, refresh_seconds=60)
+            self.assertTrue(Path(preview_path).exists())
+            view.close()
 
     def test_hdmi_view_renders_board_without_error(self) -> None:
         now = Timestamp.from_hk(2026, 12, 16, 20, 30, 0)

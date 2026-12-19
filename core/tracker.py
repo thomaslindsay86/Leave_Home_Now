@@ -94,15 +94,7 @@ class BusTracker:
             try:
                 arrivals.extend(provider.fetch_etas(resolved, route_cfg, now))
             except ApiError as exc:
-                log_warning(
-                    _LOG_NAME,
-                    "ETA fetch failed for %s %s: %s"
-                    % (resolved.operator, route_cfg.route, exc),
-                )
-                warnings.append(
-                    "%s %s live feed unavailable."
-                    % (resolved.operator, route_cfg.route)
-                )
+                _record_fetch_error(warnings, resolved, route_cfg, exc)
             collect_garbage()
         return arrivals, warnings
 
@@ -128,15 +120,7 @@ class BusTracker:
                 try:
                     arrivals.extend(future.result())
                 except ApiError as exc:
-                    log_warning(
-                        _LOG_NAME,
-                        "ETA fetch failed for %s %s: %s"
-                        % (resolved.operator, route_cfg.route, exc),
-                    )
-                    warnings.append(
-                        "%s %s live feed unavailable."
-                        % (resolved.operator, route_cfg.route)
-                    )
+                    _record_fetch_error(warnings, resolved, route_cfg, exc)
         return arrivals, warnings
 
     def _fill_estimates_if_needed(self, arrivals: list, now: Timestamp) -> list:
@@ -198,6 +182,15 @@ def _make_next_estimate(
             destination_etas=build_destination_etas(departure, route_cfg),
         )
     return None
+
+
+def _record_fetch_error(warnings: list, resolved, route_cfg: RouteConfig, exc) -> None:
+    """Log an ETA fetch failure and append a user-facing warning message."""
+    log_warning(
+        _LOG_NAME,
+        "ETA fetch failed for %s %s: %s" % (resolved.operator, route_cfg.route, exc),
+    )
+    warnings.append("%s %s live feed unavailable." % (resolved.operator, route_cfg.route))
 
 
 def _deduplicate_arrivals(arrivals: list) -> list:

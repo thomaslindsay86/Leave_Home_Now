@@ -42,6 +42,7 @@ Leave_Home_Now/
 │   ├── pico_epaper_view.py  # 800x480 1-bit framebuffer view (Pico 2 + PC preview)
 │   ├── epaper_view.py       # 800x480 Pillow view (Pi 3 B+ + PC preview)
 │   ├── hdmi_view.py         # 1280x720 tkinter colour display (PC / Pi 3 B+)
+│   ├── tk_helpers.py        # Shared CPython Tkinter refresh & preview helpers
 │   └── __init__.py          # Lazy VIEW_REGISTRY and create_view()
 └── tests/                   # Offline unittest suite + MicroPython AST checks
 ```
@@ -123,7 +124,7 @@ py -m unittest discover -s tests -v
 
 This project follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) (`MAJOR.MINOR.PATCH`).
 
-- Current version: **`0.1.0`** (defined as `APP_VERSION` in `config.py`, viewable via `py main.py --version`, and tracked in `CHANGELOG.md`).
+- Current version: **`0.1.1`** (defined as `APP_VERSION` in `config.py`, viewable via `py main.py --version`, and tracked in `CHANGELOG.md`).
 - Creating a release tag:
   ```bash
   git tag -a vX.Y.Z -m "Release vX.Y.Z"

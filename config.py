@@ -5,23 +5,31 @@ import os
 from core.models import ResolvedStop, RouteConfig
 
 # Semantic Versioning 2.0.0 (MAJOR.MINOR.PATCH)
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.1.1"
 
 
 def _join_path(base: str, filename: str) -> str:
+    """Join a directory string and filename without requiring pathlib."""
     if not base:
         return filename
-    sep = "/" if "/" in base and "\\" not in base else ("\\" if "\\" in base else "/")
+    if "\\" in base and "/" not in base:
+        sep = "\\"
+    else:
+        sep = "/"
     return base.rstrip("/\\") + sep + filename
 
 
-BASE_DIR = os.getcwd()
-if "__file__" in globals():
-    _file_dir = __file__.rsplit("/", 1)[0] if "/" in __file__ else (
-        __file__.rsplit("\\", 1)[0] if "\\" in __file__ else ""
-    )
-    if _file_dir:
-        BASE_DIR = _file_dir
+def _detect_base_dir() -> str:
+    """Return the folder containing config.py, falling back to cwd on MicroPython."""
+    file_path = globals().get("__file__", "")
+    if "/" in file_path:
+        return file_path.rsplit("/", 1)[0] or os.getcwd()
+    if "\\" in file_path:
+        return file_path.rsplit("\\", 1)[0] or os.getcwd()
+    return os.getcwd()
+
+
+BASE_DIR = _detect_base_dir()
 
 STOP_CACHE_PATH = _join_path(BASE_DIR, "stop_cache.json")
 EPAPER_PREVIEW_PATH = _join_path(BASE_DIR, "epaper_preview.png")
@@ -107,37 +115,26 @@ TRACKED_ROUTES = (
 )
 
 # Pre-resolved stop IDs so Pico 2 skips downloading KMB's large /stop catalogue.
+_CTB_OI_MAN_ID = "001581"
+_CTB_OI_MAN_NAME = "Oi Man Estate, Princess Margaret Road"
+_KMB_OI_MAN_ID = "7CD8F96A087CDDF2"
+_KMB_OI_MAN_NAME = "OI MAN ESTATE"
+
 DEFAULT_RESOLVED_STOPS = {
     "CTB:103:HO MAN TIN HILL": ResolvedStop(
         "CTB", "103", "I", "001633", "Ho Man Tin Hill Road, Wylie Road"
     ),
-    "CTB:113:OI MAN": ResolvedStop(
-        "CTB", "113", "I", "001581", "Oi Man Estate, Princess Margaret Road"
-    ),
-    "CTB:170:OI MAN": ResolvedStop(
-        "CTB", "170", "I", "001581", "Oi Man Estate, Princess Margaret Road"
-    ),
-    "CTB:182:OI MAN": ResolvedStop(
-        "CTB", "182", "I", "001581", "Oi Man Estate, Princess Margaret Road"
-    ),
-    "CTB:N182:OI MAN": ResolvedStop(
-        "CTB", "N182", "I", "001581", "Oi Man Estate, Princess Margaret Road"
-    ),
+    "CTB:113:OI MAN": ResolvedStop("CTB", "113", "I", _CTB_OI_MAN_ID, _CTB_OI_MAN_NAME),
+    "CTB:170:OI MAN": ResolvedStop("CTB", "170", "I", _CTB_OI_MAN_ID, _CTB_OI_MAN_NAME),
+    "CTB:182:OI MAN": ResolvedStop("CTB", "182", "I", _CTB_OI_MAN_ID, _CTB_OI_MAN_NAME),
+    "CTB:N182:OI MAN": ResolvedStop("CTB", "N182", "I", _CTB_OI_MAN_ID, _CTB_OI_MAN_NAME),
     "KMB:103:HO MAN TIN HILL": ResolvedStop(
         "KMB", "103", "O", "6878FAB7D0006FEF", "HO MAN TIN HILL ROAD"
     ),
-    "KMB:113:OI MAN": ResolvedStop(
-        "KMB", "113", "O", "7CD8F96A087CDDF2", "OI MAN ESTATE"
-    ),
-    "KMB:170:OI MAN": ResolvedStop(
-        "KMB", "170", "O", "7CD8F96A087CDDF2", "OI MAN ESTATE"
-    ),
-    "KMB:182:OI MAN": ResolvedStop(
-        "KMB", "182", "O", "7CD8F96A087CDDF2", "OI MAN ESTATE"
-    ),
-    "KMB:N182:OI MAN": ResolvedStop(
-        "KMB", "N182", "O", "7CD8F96A087CDDF2", "OI MAN ESTATE"
-    ),
+    "KMB:113:OI MAN": ResolvedStop("KMB", "113", "O", _KMB_OI_MAN_ID, _KMB_OI_MAN_NAME),
+    "KMB:170:OI MAN": ResolvedStop("KMB", "170", "O", _KMB_OI_MAN_ID, _KMB_OI_MAN_NAME),
+    "KMB:182:OI MAN": ResolvedStop("KMB", "182", "O", _KMB_OI_MAN_ID, _KMB_OI_MAN_NAME),
+    "KMB:N182:OI MAN": ResolvedStop("KMB", "N182", "O", _KMB_OI_MAN_ID, _KMB_OI_MAN_NAME),
 }
 
 # Raspberry Pi Pico 2 (SPI0) wiring for Waveshare 4.26" e-Paper HAT.
