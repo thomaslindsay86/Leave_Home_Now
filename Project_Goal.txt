@@ -1,0 +1,23 @@
+Goal:
+Create a bus arrive tracking app for my wife covering the buses and stops she regularly uses
+
+Scope & Inputs:
+-The app only supports buses in Hong Kong, limited to Citibus, KMG and Green Mini Buses.
+-Limited to buses 113,182,182N,103,170 toward Hong Kong Island.
+-Only limited to buses departing the stops at Oi Man Estate & Ho Man Tin Hill Road (located on Wylie Road)
+-The application should show real time data of arrive time using public APIs to access this.  Where real time data isn't availble it shall show an estimate (indicating when data is 'Live')
+-The application should show estimated arrive time at Pacific Place 3, Hong Kong Island & at Causeway Bay (as appropriate)
+-The application should show the next 5 buses as a minimum.
+
+Outputs:
+-The application should allow two output modes, 1) for use via HDMI on a colour screen (choose a window size as appropriate) 2) on a Waveshare 4.26inch e-paper display HAT (Black & White), 800x480, SPI Interface (running on a Raspberry Pi 3 B+ board)
+-In the future I may include other screen sizes / models so build in a way that makes adding new views easy.
+-The graphics should be attractive and very clear so can be seen from a distance.
+
+Constraints:
+-Don't add features without confirming first, the goal is to keep the application simple
+
+Verification:
+Add unit tests covering happy path and edge cases, run these and fix any failures before finishing
+
+
