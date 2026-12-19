@@ -4,6 +4,15 @@ from dataclasses import dataclass
 import tkinter as tk
 from typing import Callable
 
+from shared_ui_lib.core.palette import (
+    ACCENT,
+    BG,
+    FG,
+    HEX_DARK_PALETTE,
+    MUTED,
+    WARN,
+)
+
 from config import (
     HDMI_WINDOW_HEIGHT,
     HDMI_WINDOW_WIDTH,
@@ -14,14 +23,15 @@ from core.models import ArrivalBoard
 from views.base import DisplayView, FormattedRow, format_arrival_row
 from views.tk_helpers import TkRefreshRunner
 
-BG_DARK = "#0F172A"
+BG_DARK = HEX_DARK_PALETTE.resolve(BG)
 BG_HEADER = "#020617"
 BG_PANEL = "#1E293B"
 BG_ALT_ROW = "#162032"
 BORDER_COLOR = "#334155"
-TEXT_PRIMARY = "#F8FAFC"
-TEXT_MUTED = "#94A3B8"
-TEXT_SOON = "#38BDF8"
+TEXT_PRIMARY = HEX_DARK_PALETTE.resolve(FG)
+TEXT_MUTED = HEX_DARK_PALETTE.resolve(MUTED)
+TEXT_SOON = HEX_DARK_PALETTE.resolve(ACCENT)
+WARNING_COLOR = HEX_DARK_PALETTE.resolve(WARN)
 LIVE_BG = "#15803D"
 EST_BG = "#B45309"
 FOOTER_DEFAULT_TEXT = "F11: Fullscreen  |  Esc: Windowed  |  ● LIVE = GPS   ○ EST = Estimated"
@@ -238,7 +248,7 @@ class HDMIView(DisplayView):
         if self._footer_label is not None:
             if board.warnings:
                 self._footer_label.config(
-                    text="Notice: " + " | ".join(board.warnings[:2]), fg="#FBBF24"
+                    text="Notice: " + " | ".join(board.warnings[:2]), fg=WARNING_COLOR
                 )
             else:
                 self._footer_label.config(text=FOOTER_DEFAULT_TEXT, fg=TEXT_MUTED)

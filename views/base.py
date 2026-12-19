@@ -1,5 +1,7 @@
 """Base view interface and shared display formatting helpers."""
 
+from shared_ui_lib.core.formatting import format_countdown
+
 from config import DESTINATION_CWB, DESTINATION_PP3
 
 # Shared 800x480 e-Paper layout coordinates used by both Pi and Pico views.
@@ -23,11 +25,6 @@ def format_epaper_footer(board, max_len: int = 74) -> str:
     if board.warnings:
         return ("Notice: %s" % board.warnings[0])[:max_len]
     return "Updated %s | LIVE=GPS  EST=Scheduled / Estimate" % board.generated_at.format_hm()
-
-
-def format_countdown(minutes: int) -> str:
-    """Format minutes until departure for large distance-readable displays."""
-    return "DUE" if minutes <= 0 else "%d min" % minutes
 
 
 def format_clock(ts) -> str:

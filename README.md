@@ -2,10 +2,12 @@
 
 A **single unified Python codebase** showing the next 5–6 buses heading toward **Hong Kong Island** from **Oi Man Estate** (Princess Margaret Road) and **Ho Man Tin Hill Road** (Wylie Road).
 
+Reusable display buffers, bitmap fonts, display profiles, SSD16xx e-Paper drivers, Pillow helpers, color palettes, and time formatting now come from [`shared_ui_lib`](../Shared_UI_Lib/API_REFERENCE.md).
+
 It runs across all three target environments without duplicating business logic:
 1. **Windows / Desktop** (CPython 3.10+) — testing with HDMI colour window, Pi e-Paper preview, or Pico 2 framebuffer preview.
 2. **Raspberry Pi 3 B+** (CPython 3.10+) — HDMI monitor or Waveshare 4.26" e-Paper HAT (SPI).
-3. **Raspberry Pi Pico 2 W** (MicroPython / RP2350) — Waveshare 4.26" e-Paper HAT (SPI0) using the exact same `config.py` and `core/` modules.
+3. **Raspberry Pi Pico 2 W** (MicroPython / RP2350) — Waveshare 4.26" e-Paper HAT (SPI0) using the exact same `config.py`, `core/`, and `shared_ui_lib` modules.
 
 ## Tracked Routes & Destinations
 
@@ -17,46 +19,48 @@ It runs across all three target environments without duplicating business logic:
 | **103** | KMB / Citybus | Ho Man Tin Hill Rd | Est. arrival | Est. arrival |
 | **170** | KMB / Citybus | Oi Man Estate | Est. arrival | — |
 
-- **Live vs. Estimated:** Uses Hong Kong's open transit APIs (`data.etabus.gov.hk`, `rt.data.gov.hk`, plus `data.etagmb.gov.hk` support for Green Minibuses). GPS-backed arrivals show **`LIVE`**; timetable-only or offline fallback entries show **`EST`**.
-- **Pre-resolved Stop IDs:** `DEFAULT_RESOLVED_STOPS` in `config.py` lets the Pico 2 jump straight to the small ETA endpoints without downloading KMB's large `/stop` catalogue into microcontroller RAM.
-
 ## Project Layout
 
 ```text
 Leave_Home_Now/
 ├── main.py                  # Auto-detects MicroPython (Pico 2) vs CPython (PC / Pi)
 ├── config.py                # Routes, travel times, default stops, Pico SPI pins
+├── requirements.txt         # shared-ui-lib @ v0.1.0 + Pillow
 ├── core/                    # Shared across Windows, Pi 3 B+, and Pico 2
-│   ├── compat.py            # CPython/MicroPython bridge (Timestamp, logging, file I/O)
+│   ├── compat.py            # CPython/MicroPython bridge (uses shared_ui_lib.core.formatting)
 │   ├── models.py            # Lightweight __slots__ domain models
 │   ├── http_client.py       # urllib (CPython) / urequests (MicroPython) with retry
 │   ├── providers.py         # KMB, Citybus, and GMB API clients
 │   ├── stop_resolver.py     # Cache -> config defaults -> live API lookup
 │   └── tracker.py           # Concurrent (CPython) / sequential (Pico) merge & fallback
-├── drivers/                 # MicroPython hardware drivers (Pico 2)
-│   ├── pico_wifi.py         # Wi-Fi connection & NTP clock sync
-│   └── epd4in26_mpy.py      # Waveshare 4.26" SSD1677 SPI driver
+├── drivers/                 # MicroPython hardware helpers (Pico 2)
+│   └── pico_wifi.py         # Wi-Fi connection & NTP clock sync
 ├── views/
-│   ├── base.py              # Shared DisplayView interface and formatters
-│   ├── bitmap_font.py       # Pure-Python 5x7 font for Pico 2 (no font files needed)
-│   ├── pico_epaper_view.py  # 800x480 1-bit framebuffer view (Pico 2 + PC preview)
-│   ├── epaper_view.py       # 800x480 Pillow view (Pi 3 B+ + PC preview)
-│   ├── hdmi_view.py         # 1280x720 tkinter colour display (PC / Pi 3 B+)
+│   ├── base.py              # Shared DisplayView interface & formatters
+│   ├── pico_epaper_view.py  # 800x480 1-bit MONO_HMSB view via shared_ui_lib SSD16xxAdapter
+│   ├── epaper_view.py       # 800x480 Pillow view via shared_ui_lib PillowAdapter
+│   ├── hdmi_view.py         # 1280x720 tkinter colour display (HEX_DARK_PALETTE)
 │   ├── tk_helpers.py        # Shared CPython Tkinter refresh & preview helpers
 │   └── __init__.py          # Lazy VIEW_REGISTRY and create_view()
 └── tests/                   # Offline unittest suite + MicroPython AST checks
 ```
 
+## Setup (Windows & Raspberry Pi)
+
+- **Windows (local dev):**
+  ```powershell
+  py -m pip install -e C:\Users\txl50\OneDrive\code\Shared_UI_Lib
+  ```
+- **Raspberry Pi (pinned from GitHub):**
+  ```bash
+  pip install -r requirements.txt
+  ```
+
 ## 1. Running on Windows / Desktop
 
 ```bash
-# HDMI colour window (F11 toggles fullscreen, Esc exits fullscreen)
 py main.py --mode hdmi
-
-# Raspberry Pi e-Paper layout preview (opens 800x480 B&W window & saves epaper_preview.png)
 py main.py --mode epaper --once --preview
-
-# Pico 2 framebuffer layout preview (opens 800x480 B&W window & saves pico_epaper_preview.png)
 py main.py --mode pico_epaper --once --preview
 ```
 
@@ -67,6 +71,7 @@ py main.py --mode pico_epaper --once --preview
    ```bash
    sudo apt-get update
    sudo apt-get install -y python3-pil python3-numpy python3-spidev python3-lgpio
+   pip install -r requirements.txt
    git clone https://github.com/waveshare/e-Paper.git
    cd e-Paper/RaspberryPi_JetsonNano/python && pip3 install .
    ```
@@ -101,18 +106,17 @@ py main.py --mode pico_epaper --once --preview
    WIFI_SSID = "your-wifi-name"
    WIFI_PASSWORD = "your-wifi-password"
    ```
-3. Copy these files/folders to the Pico root (via Thonny or `mpremote`):
+3. Copy the needed `shared_ui_lib` modules into `/lib/shared_ui_lib/`:
+   - `__init__.py`
+   - `core/` (`__init__.py`, `formatting.py`, `palette.py`, `scheduler.py`)
+   - `assets/` (`__init__.py`, `font_5x7.py`)
+   - `drivers/` (`__init__.py`, `base.py`, `profiles.py`, `epd_ssd16xx.py`, `mpy_framebuf.py`)
+4. Copy these project files/folders to the Pico root (via Thonny or `mpremote`):
    - `main.py`, `config.py`, `wifi_secrets.py`
    - `core/` (`__init__.py`, `compat.py`, `models.py`, `http_client.py`, `providers.py`, `stop_resolver.py`, `tracker.py`)
-   - `drivers/` (`__init__.py`, `pico_wifi.py`, `epd4in26_mpy.py`)
-   - `views/` (`__init__.py`, `base.py`, `bitmap_font.py`, `pico_epaper_view.py`)
-   *(You do not need `hdmi_view.py`, `epaper_view.py`, or `tests/` on the Pico.)*
-4. Reset the Pico — `main.py` automatically detects MicroPython, connects Wi-Fi, syncs the clock via NTP, and refreshes the 800×480 e-Paper display every 60 seconds.
-
-## Adding New Displays
-
-1. Add a subclass of `DisplayView` in `views/`.
-2. Add a lazy loader function to `VIEW_REGISTRY` in `views/__init__.py`.
+   - `drivers/` (`__init__.py`, `pico_wifi.py`)
+   - `views/` (`__init__.py`, `base.py`, `pico_epaper_view.py`)
+5. Reset the Pico — `main.py` automatically detects MicroPython, connects Wi-Fi, syncs the clock via NTP, and refreshes the 800×480 e-Paper display every 60 seconds.
 
 ## Running Unit Tests
 
@@ -122,11 +126,4 @@ py -m unittest discover -s tests -v
 
 ## Versioning
 
-This project follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) (`MAJOR.MINOR.PATCH`).
-
-- Current version: **`0.1.1`** (defined as `APP_VERSION` in `config.py`, viewable via `py main.py --version`, and tracked in `CHANGELOG.md`).
-- Creating a release tag:
-  ```bash
-  git tag -a vX.Y.Z -m "Release vX.Y.Z"
-  git push origin main --follow-tags
-  ```
+This project follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) (`MAJOR.MINOR.PATCH`). Current version: **`0.1.1`** (defined as `APP_VERSION` in `config.py`).

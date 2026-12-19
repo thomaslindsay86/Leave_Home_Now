@@ -1,0 +1,2 @@
+shared-ui-lib @ git+https://github.com/thomaslindsay86/shared_ui_lib.git@v0.1.0
+Pillow>=9.0

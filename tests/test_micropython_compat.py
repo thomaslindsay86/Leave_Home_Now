@@ -6,6 +6,10 @@ import re
 import tempfile
 import unittest
 
+from shared_ui_lib.drivers.epd_ssd16xx import SSD16xxAdapter
+from shared_ui_lib.drivers.mpy_framebuf import MpySpiBus
+from shared_ui_lib.drivers.profiles import get_display_profile
+
 from config import (
     APP_VERSION,
     DEFAULT_RESOLVED_STOPS,
@@ -15,7 +19,6 @@ from config import (
 )
 from core.compat import Timestamp
 from core.stop_resolver import StopResolver
-from drivers.epd4in26_mpy import EPD4in26
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -47,10 +50,8 @@ SHARED_MICROPYTHON_FILES = (
     "core/tracker.py",
     "drivers/__init__.py",
     "drivers/pico_wifi.py",
-    "drivers/epd4in26_mpy.py",
     "views/__init__.py",
     "views/base.py",
-    "views/bitmap_font.py",
     "views/pico_epaper_view.py",
 )
 
@@ -185,17 +186,17 @@ class TestMicroPythonCompat(unittest.TestCase):
         busy = FakePin(0)
         spi = FakeSPI(dc)
 
-        epd = EPD4in26(spi=spi, cs=cs, dc=dc, rst=rst, busy=busy)
-        epd.init()
-        buf = bytearray((EPAPER_WIDTH * EPAPER_HEIGHT) // 8)
-        epd.display(buf)
-        epd.sleep()
+        bus = MpySpiBus(spi=spi, cs=cs, dc=dc, rst=rst, busy=busy)
+        epd = SSD16xxAdapter(bus, get_display_profile("4in26"), auto_sleep=True)
+        epd.clear()
+        epd.show()
 
         # Verify critical SSD1677 command sequence.
         for cmd in (0x12, 0x18, 0x0C, 0x01, 0x3C, 0x11, 0x44, 0x45, 0x4E, 0x4F, 0x24, 0x22, 0x20, 0x10):
             self.assertIn(cmd, spi.commands)
-        # Ensure full 48,000-byte RAM buffer was transmitted (plus small config/sleep bytes).
-        self.assertGreaterEqual(spi.data_bytes, len(buf))
+        # Ensure full 48,000-byte RAM buffer was transmitted (plus reference RAM & config/sleep bytes).
+        expected_bytes = (EPAPER_WIDTH * EPAPER_HEIGHT) // 8
+        self.assertGreaterEqual(spi.data_bytes, expected_bytes)
         self.assertEqual(spi.commands[-1], 0x10)
 
     def test_app_version_follows_semver_2_0_0(self) -> None:

@@ -5,9 +5,10 @@ import os
 import sys
 import time
 
+from shared_ui_lib.core.formatting import format_hhmm, format_hms, unix_epoch_offset
+
 IS_MICROPYTHON = sys.implementation.name == "micropython"
 HK_UTC_OFFSET_SECONDS = 8 * 3600
-_UNIX_TO_2000_OFFSET = 946684800
 
 if not IS_MICROPYTHON:
     import logging
@@ -53,7 +54,7 @@ def _civil_from_days(days_since_epoch: int) -> tuple:
 
 def _epoch_offset_seconds() -> int:
     """Return offset to convert time.time() on this runtime to 1970 Unix epoch."""
-    return _UNIX_TO_2000_OFFSET if time.gmtime(0)[0] == 2000 else 0
+    return unix_epoch_offset()
 
 
 class Timestamp:
@@ -166,11 +167,11 @@ class Timestamp:
 
     def format_hm(self) -> str:
         """Return HH:MM string."""
-        return "%02d:%02d" % (self.hour, self.minute)
+        return format_hhmm(self.hour, self.minute)
 
     def format_hms(self) -> str:
         """Return HH:MM:SS string."""
-        return "%02d:%02d:%02d" % (self.hour, self.minute, self.second)
+        return format_hms(self.hour, self.minute, self.second)
 
     def __eq__(self, other) -> bool:
         if not isinstance(other, Timestamp):
