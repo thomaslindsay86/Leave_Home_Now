@@ -2,12 +2,12 @@
 
 A **single unified Python codebase** showing the next 5–6 buses heading toward **Hong Kong Island** from **Oi Man Estate** (Princess Margaret Road) and **Ho Man Tin Hill Road** (Wylie Road).
 
-Reusable display buffers, bitmap fonts, display profiles, SSD16xx e-Paper drivers, Pillow helpers, color palettes, and time formatting now come from [`shared_ui_lib`](../Shared_UI_Lib/API_REFERENCE.md).
+Reusable networking (`http`, `wifi`, `ntp`), compatibility/clock helpers, display buffers, bitmap fonts, display profiles, SSD16xx e-Paper drivers, Pillow helpers, color palettes, and formatting now come from [`shared_pi_core`](../shared_pi_core/API_REFERENCE.md).
 
 It runs across all three target environments without duplicating business logic:
 1. **Windows / Desktop** (CPython 3.10+) — testing with HDMI colour window, Pi e-Paper preview, or Pico 2 framebuffer preview.
 2. **Raspberry Pi 3 B+** (CPython 3.10+) — HDMI monitor or Waveshare 4.26" e-Paper HAT (SPI).
-3. **Raspberry Pi Pico 2 W** (MicroPython / RP2350) — Waveshare 4.26" e-Paper HAT (SPI0) using the exact same `config.py`, `core/`, and `shared_ui_lib` modules.
+3. **Raspberry Pi Pico 2 W** (MicroPython / RP2350) — Waveshare 4.26" e-Paper HAT (SPI0) using the exact same `config.py`, `core/`, and `shared_pi_core` modules.
 
 ## Tracked Routes & Destinations
 
@@ -25,20 +25,20 @@ It runs across all three target environments without duplicating business logic:
 Leave_Home_Now/
 ├── main.py                  # Auto-detects MicroPython (Pico 2) vs CPython (PC / Pi)
 ├── config.py                # Routes, travel times, default stops, Pico SPI pins
-├── requirements.txt         # shared-ui-lib @ v0.1.0 + Pillow
+├── requirements.txt         # shared-pi-core @ v0.1.0 + Pillow
 ├── core/                    # Shared across Windows, Pi 3 B+, and Pico 2
-│   ├── compat.py            # CPython/MicroPython bridge (uses shared_ui_lib.core.formatting)
+│   ├── compat.py            # Thin HKT Timestamp + re-exports from shared_pi_core.runtime
 │   ├── models.py            # Lightweight __slots__ domain models
-│   ├── http_client.py       # urllib (CPython) / urequests (MicroPython) with retry
+│   ├── http_client.py       # Thin wrapper over shared_pi_core.net.http
 │   ├── providers.py         # KMB, Citybus, and GMB API clients
 │   ├── stop_resolver.py     # Cache -> config defaults -> live API lookup
 │   └── tracker.py           # Concurrent (CPython) / sequential (Pico) merge & fallback
 ├── drivers/                 # MicroPython hardware helpers (Pico 2)
-│   └── pico_wifi.py         # Wi-Fi connection & NTP clock sync
+│   └── pico_wifi.py         # Thin wrapper over shared_pi_core.net.wifi
 ├── views/
 │   ├── base.py              # Shared DisplayView interface & formatters
-│   ├── pico_epaper_view.py  # 800x480 1-bit MONO_HMSB view via shared_ui_lib SSD16xxAdapter
-│   ├── epaper_view.py       # 800x480 Pillow view via shared_ui_lib PillowAdapter
+│   ├── pico_epaper_view.py  # 800x480 1-bit MONO_HMSB view via shared_pi_core SSD16xxAdapter
+│   ├── epaper_view.py       # 800x480 Pillow view via shared_pi_core PillowAdapter
 │   ├── hdmi_view.py         # 1280x720 tkinter colour display (HEX_DARK_PALETTE)
 │   ├── tk_helpers.py        # Shared CPython Tkinter refresh & preview helpers
 │   └── __init__.py          # Lazy VIEW_REGISTRY and create_view()
@@ -49,7 +49,7 @@ Leave_Home_Now/
 
 - **Windows (local dev):**
   ```powershell
-  py -m pip install -e C:\Users\txl50\OneDrive\code\Shared_UI_Lib
+  py -m pip install -e C:\Users\txl50\OneDrive\code\shared_pi_core
   ```
 - **Raspberry Pi (pinned from GitHub):**
   ```bash
@@ -106,11 +106,14 @@ py main.py --mode pico_epaper --once --preview
    WIFI_SSID = "your-wifi-name"
    WIFI_PASSWORD = "your-wifi-password"
    ```
-3. Copy the needed `shared_ui_lib` modules into `/lib/shared_ui_lib/`:
+3. Copy the needed `shared_pi_core` modules into `/lib/shared_pi_core/`:
    - `__init__.py`
-   - `core/` (`__init__.py`, `formatting.py`, `palette.py`, `scheduler.py`)
+   - `runtime/` (`__init__.py`, `compat.py`, `formatting.py`, `scheduler.py`, `clock.py`)
+   - `net/` (`__init__.py`, `http.py`, `wifi.py`)
+   - `ui/` (`__init__.py`, `palette.py`, `layout.py`, `widgets.py`)
    - `assets/` (`__init__.py`, `font_5x7.py`)
-   - `drivers/` (`__init__.py`, `base.py`, `profiles.py`, `epd_ssd16xx.py`, `mpy_framebuf.py`)
+   - `boards/` (`__init__.py`, `mpy_bus.py`)
+   - `displays/` (`__init__.py`, `base.py`, `profiles.py`, `epd_ssd16xx.py`, `factory.py`)
 4. Copy these project files/folders to the Pico root (via Thonny or `mpremote`):
    - `main.py`, `config.py`, `wifi_secrets.py`
    - `core/` (`__init__.py`, `compat.py`, `models.py`, `http_client.py`, `providers.py`, `stop_resolver.py`, `tracker.py`)

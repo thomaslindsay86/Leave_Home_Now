@@ -1,14 +1,13 @@
 """Framebuffer-based 800x480 B&W e-Paper view for Pico 2 (and desktop preview).
 
-Uses shared_ui_lib's MONO_HMSB MonoBufferDisplayAdapter (fixing the previous
-framebuf MONO_HLSB mismatch on real Pico 2 hardware), FONT_5X7, and SSD16xxAdapter.
+Uses shared_pi_core's MONO_HMSB MonoBufferDisplayAdapter, FONT_5X7, and SSD16xxAdapter.
 """
 
 import time
 
-from shared_ui_lib.assets.font_5x7 import FONT_5X7
-from shared_ui_lib.core.palette import BG, FG
-from shared_ui_lib.drivers.base import MonoBufferDisplayAdapter
+from shared_pi_core.assets.font_5x7 import FONT_5X7
+from shared_pi_core.displays.base import MonoBufferDisplayAdapter
+from shared_pi_core.ui.palette import BG, FG
 
 from config import (
     EPAPER_HEIGHT,
@@ -91,7 +90,7 @@ class PicoEPaperView(DisplayView):
 
         fb_backend = None
         if IS_MICROPYTHON:
-            from shared_ui_lib.drivers.mpy_framebuf import make_mpy_mono_fb
+            from shared_pi_core.boards.mpy_bus import make_mpy_mono_fb
 
             fb_backend = make_mpy_mono_fb
 
@@ -190,28 +189,21 @@ class PicoEPaperView(DisplayView):
         if self._driver is not None:
             return self._driver
 
-        from machine import Pin, SPI
-        from shared_ui_lib.drivers.epd_ssd16xx import SSD16xxAdapter
-        from shared_ui_lib.drivers.mpy_framebuf import MpySpiBus, make_mpy_mono_fb
-        from shared_ui_lib.drivers.profiles import get_display_profile
+        from shared_pi_core.displays.factory import create_display
 
-        spi = SPI(
-            PICO_SPI_ID,
+        self._driver = create_display(
+            "epd_ssd16xx",
+            profile="4in26",
+            auto_sleep=True,
+            spi_id=PICO_SPI_ID,
             baudrate=PICO_SPI_BAUDRATE,
-            polarity=0,
-            phase=0,
-            sck=Pin(PICO_PIN_SCK),
-            mosi=Pin(PICO_PIN_MOSI),
+            pin_sck=PICO_PIN_SCK,
+            pin_mosi=PICO_PIN_MOSI,
+            pin_cs=PICO_PIN_CS,
+            pin_dc=PICO_PIN_DC,
+            pin_rst=PICO_PIN_RST,
+            pin_busy=PICO_PIN_BUSY,
         )
-        bus = MpySpiBus(
-            spi=spi,
-            cs=Pin(PICO_PIN_CS, Pin.OUT, value=1),
-            dc=Pin(PICO_PIN_DC, Pin.OUT, value=0),
-            rst=Pin(PICO_PIN_RST, Pin.OUT, value=1),
-            busy=Pin(PICO_PIN_BUSY, Pin.IN),
-        )
-        profile = get_display_profile("4in26")
-        self._driver = SSD16xxAdapter(bus, profile, auto_sleep=True, fb_backend=make_mpy_mono_fb)
         return self._driver
 
     def _push_to_hardware(self, buffer: bytearray) -> None:

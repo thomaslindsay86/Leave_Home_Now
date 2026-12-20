@@ -6,8 +6,8 @@ import time
 from typing import Any, Callable
 
 from PIL import Image, ImageDraw, ImageFont
-from shared_ui_lib.core.palette import BG, FG
-from shared_ui_lib.drivers.cpython_pillow import PillowAdapter, load_truetype_font
+from shared_pi_core.displays.pillow import PillowAdapter, load_truetype_font
+from shared_pi_core.ui.palette import BG, FG
 
 from config import (
     EPAPER_HEIGHT,

@@ -6,9 +6,9 @@ import re
 import tempfile
 import unittest
 
-from shared_ui_lib.drivers.epd_ssd16xx import SSD16xxAdapter
-from shared_ui_lib.drivers.mpy_framebuf import MpySpiBus
-from shared_ui_lib.drivers.profiles import get_display_profile
+from shared_pi_core.boards.mpy_bus import MpySpiBus
+from shared_pi_core.displays.epd_ssd16xx import SSD16xxAdapter
+from shared_pi_core.displays.profiles import get_display_profile
 
 from config import (
     APP_VERSION,
@@ -35,6 +35,7 @@ CPYTHON_ONLY_MODULES = frozenset(
         "argparse",
         "tkinter",
         "PIL",
+        "shared_ui_lib",
     }
 )
 

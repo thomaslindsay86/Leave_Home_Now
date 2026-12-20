@@ -1,6 +1,6 @@
 """Base view interface and shared display formatting helpers."""
 
-from shared_ui_lib.core.formatting import format_countdown
+from shared_pi_core.runtime.formatting import format_countdown
 
 from config import DESTINATION_CWB, DESTINATION_PP3
 
